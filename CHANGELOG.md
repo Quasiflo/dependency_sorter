@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/Quasiflo/dependency_sorter/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+
+### Features
+
+* colorful CLI output with status marks and --no-color support ([3cb6630](https://github.com/Quasiflo/dependency_sorter/commit/3cb663042462132a1cff48e63f43bffadb548bcc))
+
+
+### Bug Fixes
+
+* pin UTF-8 for CLI output and test harness decoding ([#7](https://github.com/Quasiflo/dependency_sorter/issues/7)) ([acd075b](https://github.com/Quasiflo/dependency_sorter/commit/acd075bc6de48727e99f761f5265343c34659345))
+* various minor bugs & tidy up ([6f4a9db](https://github.com/Quasiflo/dependency_sorter/commit/6f4a9dbcc9fac24aac77856e751b8eb323fed8e8))
+
 ## [0.2.0](https://github.com/Quasiflo/dependency_sorter/tree/v0.2.0) (2026-09-15)
 
 
