@@ -20,7 +20,7 @@ Requires Dart 3.10 or later in the 3.x series. Add the package to your existing 
 
 ```yaml
 dev_dependencies:
-  dependency_sorter: ^0.2.0
+  dependency_sorter: ^0.3.0
 ```
 
 <!-- x-release-please-end -->
