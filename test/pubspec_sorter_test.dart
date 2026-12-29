@@ -363,6 +363,41 @@ dev_dependencies:
       expect(result.contents, 'dependencies:\r\n  a: any\r\n  b: any\r\n');
     });
 
+    test('preserves the BOM, mixed terminators and an unterminated last line', () {
+      const input = '\ufeffdependencies:\r\n  z: any\n  a: any\r\nname: example\n# end';
+      expect(parseSortConfig(input), SortConfig.defaults);
+      expect(sortPubspecContents(input, SortConfig.defaults).contents, '\ufeffdependencies:\r\n  a: any\n  z: any\r\nname: example\n# end');
+    });
+
+    test('uses document order and decodes escaped names without rewriting them', () {
+      const input = '"dev_dependencies": # tools\n  "\\u007a": any\n  a: any\ndependencies:\n  b: any\n  a: any\n...\n';
+      final result = sortPubspecContents(input, SortConfig.defaults);
+      expect(result.sortedSections, ['dev_dependencies', 'dependencies']);
+      expect(result.contents, '"dev_dependencies": # tools\n  a: any\n  "\\u007a": any\ndependencies:\n  a: any\n  b: any\n...\n');
+    });
+
+    test('keeps comments containing colons and nested blank lines with their entries', () {
+      const nested = '  z:\n    git:\n      url: https://example.com/z.git\n\n      # pinned\n      ref: main\n';
+      const simple = '# Package: a\n  a: any\n';
+      const input = 'dependencies:\n$nested$simple';
+      expect(sortPubspecContents(input, SortConfig.defaults).contents, 'dependencies:\n$simple$nested');
+    });
+
+    test('leaves order-sensitive anchors and block scalars alone', () {
+      for (final section in ['  z: &version ^1.0.0\n  a: *version', '  z: |+\n    any\n\n  a: any', '  z:\n    path: >-\n      ../z\n  a: any']) {
+        final input = 'dependencies:\n$section\ndev_dependencies:\n  b: any\n  a: any\n';
+        final result = sortPubspecContents(input, SortConfig.defaults);
+        expect(result.sortedSections, ['dev_dependencies']);
+        expect(result.contents, startsWith('dependencies:\n$section\n'));
+      }
+    });
+
+    test('never treats text inside a multiline string as a section or key', () {
+      for (final input in ['description: "example\ndependencies:\n  z: any\n  a: any\nend"\n', 'dependencies:\n  z: "hello\n  b: world"\n  a: any\n', 'dependencies:\n  z: any\n  a: "value\nend"\n']) {
+        expect(sortPubspecContents(input, SortConfig.defaults).contents, input);
+      }
+    });
+
     test('leaves duplicate keys in stable order without crashing', () {
       const input = 'dependencies:\n  b: "1"\n  a: any\n  b: "2"\n';
       final result = sortPubspecContents(input, SortConfig.defaults);

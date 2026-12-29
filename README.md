@@ -1,23 +1,20 @@
-# Dependency_sorter
+# Dependency Sorter
 
 [![pub package](https://img.shields.io/pub/v/dependency_sorter.svg)](https://pub.dev/packages/dependency_sorter)
 [![pub points](https://img.shields.io/pub/points/dependency_sorter?label=pub%20points)](https://pub.dev/packages/dependency_sorter/score)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Quasiflo/dependency_sorter/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](https://github.com/Quasiflo/dependency_sorter/blob/main/LICENSE)
 
-Sort your pubspec dependencies alphabetically!
-
-Fixes what the [`sort_pub_dependencies`](https://dart.dev/tools/linter-rules/sort_pub_dependencies) lint reports — which has no `dart fix` support (see [dart-lang/sdk#47958](https://github.com/dart-lang/sdk/issues/47958)). A tiny, dependency-light CLI that automatically reorders `dependencies`, `dev_dependencies` and `dependency_overrides` while preserving comments, blank lines and formatting.
+Sort `dependencies`, `dev_dependencies` and `dependency_overrides` alphabetically in a Dart or Flutter pubspec. Use it with the [`sort_pub_dependencies`](https://dart.dev/tools/linter-rules/sort_pub_dependencies) lint or as a standalone CI check.
 
 - Fixes in place, or previews with `--diff` and gates CI with `--check`
 - Comment- and blank-line-preserving: entries move, separators stay
 - Colored, script-friendly output (`--no-color` and `NO_COLOR` supported)
-- Zero transitive dependencies: just `args`, `meta`, `path` and `yaml`
 
 ![demo: sorting a pubspec](https://raw.githubusercontent.com/Quasiflo/dependency_sorter/main/doc/assets/demo-fix.svg)
 
 ## Install
 
-Use as a dev dependency (recommended):
+Requires Dart 3.10 or later in the 3.x series. Add the package to your existing `dev_dependencies` section:
 
 <!-- x-release-please-start-version -->
 
@@ -63,7 +60,7 @@ dart run dependency_sorter --diff
 
 ![demo: previewing with --diff](https://raw.githubusercontent.com/Quasiflo/dependency_sorter/main/doc/assets/demo-diff.svg)
 
-Point at a specific file or directory:
+Point at a specific file or directory. Each invocation processes one file. A directory selects its `pubspec.yaml` without searching subdirectories:
 
 ```sh
 dart run dependency_sorter --path packages/my_app
@@ -107,14 +104,28 @@ dependency_sorter:
   sort_dependency_overrides: false
 ```
 
-CLI flags take precedence over this config.
+CLI flags take precedence over this config. Each setting must be a YAML boolean (`true` or `false`). Unknown settings are ignored.
+
+## Dart API
+
+Read the same project settings as the CLI and get the sorted text without touching the file system:
+
+```dart
+import 'package:dependency_sorter/dependency_sorter.dart';
+
+String sortPubspec(String contents) {
+  final config = parseSortConfig(contents);
+  return sortPubspecContents(contents, config).contents;
+}
+```
+
+Use `SortConfig.defaults` to sort all three sections regardless of project settings.
 
 ## Behavior Notes
 
-- Comment-preserving: leading comments move with their entry, inline comments stay on their line, blank lines and CRLF/line endings are kept byte-for-byte.
+- Leading comments move with their entry. Inline comments stay on their line. The UTF-8 byte order mark, line endings and presence or absence of a final newline are preserved.
 - Sorting is case-sensitive code-unit order (`Args` before `args`), matching the lint.
-- Already-sorted or unparseable sections (flow maps, odd indentation) are left untouched; sorting is idempotent.
-- Exit codes: `0` success, `1` unsorted in `--check`/`--diff` mode, `2` usage or I/O errors.
+- Exit codes: `0` success, `1` changes needed in `--check` or `--diff` mode, `2` usage errors, invalid UTF-8, malformed YAML, invalid configuration or I/O errors.
 
 ## Troubleshooting
 
@@ -127,10 +138,10 @@ of dragging them along. For example, the blank line separating
 ```yaml
 # Before
 dev_dependencies:
+  test:
+    git: https://example.com/test.git
   flutter_test:
     sdk: flutter
-  sample_tool:
-    git: https://example.com/sample_tool.git
 
 flutter:
   uses-material-design: true
@@ -139,10 +150,10 @@ flutter:
 ```yaml
 # After
 dev_dependencies:
-  sample_tool:
-    git: https://example.com/sample_tool.git
   flutter_test:
     sdk: flutter
+  test:
+    git: https://example.com/test.git
 
 flutter:
   uses-material-design: true
@@ -150,8 +161,10 @@ flutter:
 
 ### Sections Left Untouched
 
-A section is skipped (never partially rewritten) when it isn't a plain
-indented map — for example inline flow maps or mixed indentation:
+The sorter handles top-level block maps with one dependency key per line.
+It skips unsupported layouts such as inline flow maps. It also skips sections
+with YAML anchors, multiline scalars or multiline flow collections where moving an entry
+could change its meaning. Skipped sections do not cause `--check` to fail.
 
 ```yaml
 dependencies: {yaml: any, args: any} # left as-is; expand it to sort it

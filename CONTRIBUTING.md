@@ -1,46 +1,44 @@
 # Contributing
 
-Thanks for helping out! This repo is intentionally easy to work in: plain Dart, no build system beyond `pub`, one test command.
+## Run the Checks
 
-## Setup
+Use Dart 3.13 or later in the 3.x series for development. The shared lint package requires 3.13; the published CLI supports Dart 3.10 and later in the 3.x series.
 
-1. Install [mise](https://mise.jdx.dev/getting-started.html), then run the following command to fetch the pinned tools from the repo root (hk, rumdl, zizmor — see [.config/mise.toml](.config/mise.toml)):
+From the repository root:
 
-   ```shell
-   mise install
-   ```
+```sh
+dart pub get
+dart format --output=none --set-exit-if-changed bin lib example test
+dart analyze --fatal-infos
+dart run dependency_sorter --check
+dart test
+```
 
-2. You also need a Dart SDK. Most developers already have one installed, but if you prefer to go the full Mise install path, you can do so by:
+These checks also run on pull requests and pushes to `main`.
 
-   ```shell
-   echo "env = [\"toolchain\"]" > .config/miserc.toml
-   mise install
-   ```
+## Test a Sorting Change
 
-   This configures mise to use the "toolchain" environment, which includes the extra dependencies from (TODO remove)
-3. Install the git hooks — recommended once per machine (Git 2.54+, silent no-op in repos without hk config):
+Add a regression test for the smallest input that illustrates the problem. For layout changes, add a pair of `name.unsorted.yaml` and `name.sorted.yaml` files under `test/fixtures/`. The golden tests compare the entire result, including comments, whitespace and the final newline.
 
-   ```shell
-   hk install --global
-   ```
+To refresh all expected files after an intentional change, run `UPDATE_GOLDENS=true dart test test/golden_test.dart`. Review every changed fixture before committing.
 
-   Or repo-only with `hk install`. Skip hooks for one command with `HK=0`. Optional global defaults (extra steps, `jobs`, …) live in `~/.config/hk/config.pkl`. More in the [hk docs](https://hk.jdx.dev/getting_started.html).
-4. Get dependencies and confirm green:
+## Optional Tooling
 
-   ```shell
-   dart pub get
-   hk check --all
-   ```
+[Mise](https://mise.jdx.dev/getting-started.html) installs the pinned tools, including Flutter with its Dart SDK. Generate the shared configuration before running [hk](https://hk.jdx.dev/getting_started.html):
 
-## Workflow
+```sh
+mise install
+templatry generate
+dart pub get
+hk check --all
+```
 
-- `hk check --all` verifies everything (format, lints, analyzer, markdown, workflows). It doesn't modify files. `hk fix --all` on the other hand applies what it can — formatting, fixes, etc.
-- `dart test` to run the full test suite
-- `lib/src/version.dart` is bumped by Release-Please, no need to hand edit.
-- Keep it simple: small focused diffs, one concern per commit.
+Use `hk install` to enable hooks for this checkout. `hk fix --all` applies automatic fixes. Run `dart test` separately.
+
+Run `bash scripts/generate-demos.sh` to refresh the README recordings with `asciinema` and `nemasvg`.
 
 ## Commits and Releases
 
-Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:` / `fix:` release a new version, `docs:` / `refactor:` / `chore:` / `test:` / `style:` don't. [release-please](https://github.com/googleapis/release-please) bumps the version and writes [CHANGELOG.md](CHANGELOG.md) from commit messages — never edit either by hand, and keep the `x-release-please-version` markers in `pubspec.yaml`, `README.md`, and `lib/src/version.dart`.
+Use [Conventional Commits](https://www.conventionalcommits.org/), for example `fix: preserve nested comments`. Keep changes focused and include the relevant tests.
 
-CI runs the analyzer and the full test suite on every pull request.
+[Release Please](https://github.com/googleapis/release-please) updates `pubspec.yaml`, `lib/src/version.dart`, the README version example and [CHANGELOG.md](CHANGELOG.md). Leave the version markers intact and let the release workflow make those updates.

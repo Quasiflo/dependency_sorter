@@ -116,6 +116,7 @@ dev_dependencies:
       expect(result.exitCode, 1, reason: out(result));
       expect(out(result), contains('--- a/'));
       expect(out(result), contains('+++ b/'));
+      expect(out(result), contains('@@ -1,3 +1,3 @@'));
       expect(out(result), contains('-  b: any'));
       expect(out(result), contains('+  b: any'));
       // File untouched.
@@ -134,6 +135,48 @@ dev_dependencies:
       expect(result.exitCode, 2);
       expect(err(result), contains('no pubspec.yaml'));
       expect(err(result), contains('\u2716'));
+    });
+
+    test('preserves the UTF-8 BOM and CRLF when writing', () async {
+      writePubspec('\ufeffdependencies:\r\n  z: any\r\n  a: any');
+      final result = await runCli([]);
+      expect(result.exitCode, 0, reason: err(result));
+      expect(File('${tmp.path}/pubspec.yaml').readAsBytesSync(), utf8.encode('\ufeffdependencies:\r\n  a: any\r\n  z: any'));
+    });
+
+    test('resolves a symlink to a directory', () async {
+      writePubspec('dependencies:\n  z: any\n  a: any\n');
+      final link = Link('${tmp.path}/linked')..createSync(tmp.path);
+      final result = await runCli(['--path', link.path, '--check']);
+      expect(result.exitCode, 1, reason: err(result));
+    }, skip: Platform.isWindows);
+
+    test('reports malformed input without writing or printing a stack trace', () async {
+      final file = File('${tmp.path}/pubspec.yaml');
+      for (final bytes in [
+        [0xff],
+        utf8.encode('dependencies: [\n'),
+        utf8.encode('dependency_sorter:\n  sort_dependencies: 1\n'),
+      ]) {
+        file.writeAsBytesSync(bytes);
+        final result = await runCli(['--no-color']);
+        expect(result.exitCode, 2, reason: err(result));
+        expect(err(result), contains('Error:'));
+        expect(err(result), isNot(contains('Unhandled exception')));
+        expect(file.readAsBytesSync(), bytes);
+      }
+    });
+
+    test('rejects conflicting paths and unknown options', () async {
+      for (final args in [
+        ['a', 'b'],
+        ['--path', 'a', 'b'],
+        ['--bogus'],
+      ]) {
+        final result = await runCli(args);
+        expect(result.exitCode, 2);
+        expect(err(result), contains('Error:'));
+      }
     });
 
     test('--help and --version work', () async {

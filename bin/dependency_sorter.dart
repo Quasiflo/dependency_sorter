@@ -11,7 +11,7 @@ const int checkFailureExitCode = 1;
 /// Exit code used for usage errors and unreadable/unwritable files.
 const int errorExitCode = 2;
 
-Future<void> main(final List<String> arguments) async {
+void main(final List<String> arguments) {
   // Pin UTF-8 for output: status marks (✔/✖) are non-ASCII, and the
   // platform default encoding (e.g. Windows-1252 on Windows consoles)
   // would otherwise mangle them.
@@ -53,15 +53,16 @@ Future<void> main(final List<String> arguments) async {
   try {
     results = parser.parse(arguments);
   } on FormatException catch (e) {
-    _error('Error: ${e.message}');
+    _error('Error: ${e.message}', color: !arguments.contains('--no-color'));
     stderr
       ..writeln()
       ..writeln('Usage:')
       ..writeln(parser.usage);
-    exit(errorExitCode);
+    return;
   }
 
-  final style = TerminalStyle(enabled: _wantsColor(stdout.supportsAnsiEscapes, results));
+  final color = results['color'] as bool;
+  final style = _style(stdout, color);
 
   if (results['help'] as bool) {
     stdout
@@ -84,27 +85,44 @@ Future<void> main(final List<String> arguments) async {
     return;
   }
 
-  final rawPath = _resolveRawPath(results);
+  final flag = results['path'] as String?;
+  final rest = results.rest;
+  if (rest.length > 1) {
+    _error('Error: expected at most one path argument.', color: color);
+    return;
+  }
+  if (flag != null && rest.isNotEmpty) {
+    _error('Error: pass a path either with --path or as an argument, not both.', color: color);
+    return;
+  }
+  final rawPath = flag ?? (rest.isNotEmpty ? rest.single : '.');
   final file = _resolvePubspecFile(rawPath);
   if (!file.existsSync()) {
-    _error('Error: no pubspec.yaml found at "${file.path}".');
-    exit(errorExitCode);
+    _error('Error: no pubspec.yaml found at "${file.path}".', color: color);
+    return;
   }
 
   late final String original;
   try {
-    original = file.readAsStringSync();
+    final bytes = file.readAsBytesSync();
+    // The UTF-8 decoder consumes a leading byte order mark. Restore it
+    // for both the patch and the rewritten file.
+    final bom = bytes.length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf;
+    original = '${bom ? '\ufeff' : ''}${utf8.decode(bytes)}';
+  } on FormatException {
+    _error('Error: "${file.path}" is not valid UTF-8.', color: color);
+    return;
   } on FileSystemException catch (e) {
-    _error('Error: cannot read "${file.path}": ${e.message}');
-    exit(errorExitCode);
+    _error('Error: cannot read "${file.path}": ${e.message}', color: color);
+    return;
   }
 
   late final SortConfig fileConfig;
   try {
     fileConfig = parseSortConfig(original);
   } on FormatException catch (e) {
-    _error('Error: invalid pubspec "${file.path}": ${e.message}');
-    exit(errorExitCode);
+    _error('Error: invalid pubspec "${file.path}": ${e.message}', color: color);
+    return;
   }
 
   final config = _applyFlagOverrides(fileConfig, results);
@@ -119,8 +137,10 @@ Future<void> main(final List<String> arguments) async {
   }
 
   if (diff) {
-    stdout.write(unifiedDiff(path: file.path, from: original.split('\n'), to: result.contents.split('\n'), color: style.enabled));
-    exit(checkFailureExitCode);
+    final path = p.relative(file.path).replaceAll(p.separator, '/');
+    stdout.write(unifiedDiffText(path: path, from: original, to: result.contents, color: style.enabled));
+    exitCode = checkFailureExitCode;
+    return;
   }
 
   if (check) {
@@ -128,68 +148,32 @@ Future<void> main(final List<String> arguments) async {
       ..writeln('${TerminalStyle.failMark} ${style.yellow('Needs sorting:')} ${file.path}')
       ..writeln(style.dim('  unsorted: ${result.sortedSections.join(', ')}'))
       ..writeln(style.dim('  run without --check to fix.'));
-    exit(checkFailureExitCode);
+    exitCode = checkFailureExitCode;
+    return;
   }
 
   try {
     file.writeAsStringSync(result.contents);
   } on FileSystemException catch (e) {
-    _error('Error: cannot write "${file.path}": ${e.message}');
-    exit(errorExitCode);
+    _error('Error: cannot write "${file.path}": ${e.message}', color: color);
+    return;
   }
   stdout
     ..writeln('${TerminalStyle.okMark} ${style.green('Sorted:')} ${file.path}')
     ..writeln(style.dim('  sorted: ${result.sortedSections.join(', ')}'));
 }
 
-/// Whether colored output should be used.
-///
-/// Honors `--no-color` and the `NO_COLOR` convention, and requires a
-/// terminal that supports ANSI escapes (so piped and CI output stays plain).
-bool _wantsColor(final bool supportsAnsi, final ArgResults results) {
-  if (!(results['color'] as bool)) {
-    return false;
-  }
-  if (Platform.environment.containsKey('NO_COLOR')) {
-    return false;
-  }
-  return supportsAnsi;
-}
+TerminalStyle _style(final Stdout stream, final bool color) => TerminalStyle(enabled: color && stream.supportsAnsiEscapes && !Platform.environment.containsKey('NO_COLOR'));
 
 /// Writes an error to stderr, styled when the terminal supports it.
-void _error(final String message) {
-  // Recompute instead of threading the stdout style through: stderr may be
-  // redirected independently. `results` is unavailable here, so this honors
-  // NO_COLOR and terminal support; the --no-color flag is covered because
-  // flag parsing already succeeded before any styled output... except for
-  // parse errors themselves, where flags are unknown and colors stay on when
-  // supported. That matches common CLI behavior.
-  const style = TerminalStyle(enabled: true);
-  if (stderr.supportsAnsiEscapes && !Platform.environment.containsKey('NO_COLOR')) {
-    stderr.writeln('${TerminalStyle.failMark} ${style.red(message)}');
-  } else {
-    stderr.writeln('${TerminalStyle.failMark} $message');
-  }
-}
-
-/// Returns the target path from `--path` or the positional argument.
-String _resolveRawPath(final ArgResults results) {
-  final flag = results['path'] as String?;
-  final rest = results.rest;
-  if (rest.length > 1) {
-    _error('Error: expected at most one path argument.');
-    exit(errorExitCode);
-  }
-  if (flag != null && rest.isNotEmpty) {
-    _error('Error: pass a path either with --path or as an argument, not both.');
-    exit(errorExitCode);
-  }
-  return flag ?? (rest.isNotEmpty ? rest.single : '.');
+void _error(final String message, {required final bool color}) {
+  stderr.writeln('${TerminalStyle.failMark} ${_style(stderr, color).red(message)}');
+  exitCode = errorExitCode;
 }
 
 /// Resolves a user-supplied path to the pubspec file itself.
 File _resolvePubspecFile(final String rawPath) {
-  final type = FileSystemEntity.typeSync(rawPath, followLinks: false);
+  final type = FileSystemEntity.typeSync(rawPath);
   if (type == FileSystemEntityType.directory) {
     return File(p.join(rawPath, 'pubspec.yaml'));
   }

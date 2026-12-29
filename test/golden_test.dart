@@ -8,8 +8,8 @@ import 'package:test/test.dart';
 /// default config and compared byte-for-byte against its `.sorted.yaml`
 /// sibling.
 ///
-/// To update goldens after an intentional behavior change, delete the
-/// `.sorted.yaml` files and run this test with `UPDATE_GOLDENS=true`; then
+/// To update goldens after an intentional behavior change, run this test
+/// with `UPDATE_GOLDENS=true`; then
 /// review the resulting diff carefully before committing.
 void main() {
   group('golden fixtures', () {
